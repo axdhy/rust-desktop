@@ -85,6 +85,21 @@ let builder = desktop.builder()?.plugin(rust_desktop::remember_windows(vec![
 
 `RUNTIME_VERSION` 是嵌入应用的公共库版本。排查客户端升级问题时，请同时记录客户端版本和这个值。
 
+## 日志轮转
+
+准备好 `paths` 后，在应用启动时创建一次记录器。同一目录只供一个记录器独占使用，运行期间请勿改动归档。
+
+```rust
+use rust_desktop::logger::{FileLogger, LevelFilter};
+
+let logger = FileLogger::with_default_limit(paths.logs(), LevelFilter::Info)?;
+logger.install()?;
+```
+
+默认总容量为 100 MB（100,000,000 字节）。自定义时将创建语句换为 `FileLogger::new(paths.logs(), LevelFilter::Info, 50_000_000)?`。从 1.2.0 起，第三个参数表示总字节数，最低 128。旧调用仍可编译，原来传入的单文件大小会直接成为总预算。
+
+库自动分卷，归档份数不限。当前文件 `app.log` 和所有 `app.log.N`（N 为无前导零的正整数，编号越小越旧）共用预算。请保留这些名称供日志使用。启动和写入时按需从最旧归档开始整份删除，包括旧版 `app.log.1`。缩小预算后若当前文件单独超限，启动时保留能放下的最新 UTF-8 内容，首行可能不完整。单条新记录超过总预算时截断并添加省略号。
+
 ## 查询完整签名
 
 在仓库根目录执行 `cargo doc --locked --workspace --all-features --no-deps --open`。也可以从 GitHub Actions 的 Windows CI 运行记录下载 `rust-desktop-docs`，解压后打开 `rust_desktop/index.html`。文档保留 7 天。
