@@ -22,3 +22,24 @@ rustc-ice-*.txt
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# Local settings, credentials and build output
+*.log
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+*.local.*
+clients.json
+window-state.json
+*.pem
+*.key
+*.pfx
+*.p12
+*.bundle
+*.tar
+/.cargo/config*
+/.idea/
+/.vscode/
+/docs/_local/

@@ -1,0 +1,9 @@
+[package]
+license = "MIT"
+repository = "https://github.com/axdhy/rust-desktop"
+name = "desktop-updater"
+version.workspace = true
+edition = "2021"
+
+[dependencies]
+toml = "1"

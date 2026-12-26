@@ -1,0 +1,70 @@
+name: Windows CI
+
+on:
+  pull_request:
+    branches: [main, 'feature*']
+  push:
+    branches: [main, 'feature*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Windows checks
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test client synchronization
+        run: python -B -m unittest test_desktop
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Check formatting
+        run: cargo +stable fmt --all -- --check
+      - name: Run Clippy
+        run: cargo +stable clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Run Rust tests
+        run: cargo +stable test --locked --workspace --all-features
+      - name: Test the client example
+        run: cargo +stable run --locked --example desktop_config
+      - name: Build API documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo +stable doc --locked --workspace --all-features --no-deps
+      - name: Save API documentation
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-desktop-docs
+          path: target/doc/
+          retention-days: 7
+      - name: Find the previous client API
+        if: github.event_name == 'pull_request'
+        id: baseline
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $manifest = git ls-tree --name-only $env:BASE -- Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot read PR base' }
+          if ($manifest) {
+            "revision=$env:BASE" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Output '::notice::No Cargo.toml on the target branch yet. Skipping API comparison.'
+          }
+      - name: Check public API compatibility
+        if: steps.baseline.outputs.revision != ''
+        uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2
+        with:
+          package: rust-desktop
+          baseline-rev: ${{ steps.baseline.outputs.revision }}
