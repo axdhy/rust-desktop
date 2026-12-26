@@ -9,7 +9,7 @@
 //! let mut settings: Vec<String> = config::load(paths.config(), 1)?;
 //! settings.push("example".into());
 //! config::save(paths.config(), 1, &settings)?;
-//! let logger = FileLogger::new(paths.logs(), LevelFilter::Info, 5 * 1024 * 1024)?;
+//! let logger = FileLogger::with_default_limit(paths.logs(), LevelFilter::Info)?;
 //! logger.write(Level::Info, "client", "Settings saved")?;
 //! # Ok(()) }
 //! ```
