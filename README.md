@@ -26,7 +26,8 @@ cargo run --locked --example desktop_config
 
 ## 客户端接入
 
-首次使用请按[接入指南](crates/desktop-updater/README.md#首次接入)添加依赖并同步源码，再在应用中配置[启动入口](docs/api.md#启动入口)。
+1. 首次接入前，请先查阅[公共库可配置功能清单](crates/desktop-runtime/options.md)。按客户端实际配置填写当前状态，向用户展示清单并确认要调整的功能。
+2. 按[接入指南](crates/desktop-updater/README.md#首次接入)添加依赖并同步源码，再根据用户选择配置[启动入口](docs/api.md#启动入口)。
 
 | 想做什么 | 查看文档 |
 | --- | --- |
