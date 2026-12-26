@@ -9,6 +9,7 @@ pub use geometry::remember_windows;
 use serde::Deserialize;
 use std::{io, sync::Mutex};
 use tauri::{
+    image::Image,
     menu::MenuBuilder,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     App, AppHandle, Builder, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
@@ -106,8 +107,25 @@ impl RuntimeConfig {
         LogicalSize::new(self.compact_size[0] as f64, self.compact_size[1] as f64)
     }
 
-    /// Can also be used with windows created by tauri.conf.json.
+    /// Install the tray using the application's default window icon.
     pub fn install_tray(&self, app: &App) -> tauri::Result<()> {
+        self.install_tray_with_icon(app, None)
+    }
+
+    /// Install the tray with an optional client icon, leaving window icons unchanged.
+    /// Call this instead of [Self::install_tray] after creating the main window.
+    /// When the tray is disabled, no icon is required.
+    ///
+    /// ```no_run
+    /// fn setup(config: &desktop_runtime::RuntimeConfig, app: &tauri::App,
+    ///          custom: Option<tauri::image::Image<'_>>) -> tauri::Result<()> {
+    ///     match custom {
+    ///         Some(icon) => config.install_tray_with_icon(app, Some(icon)),
+    ///         None => config.install_tray(app),
+    ///     }
+    /// }
+    /// ```
+    pub fn install_tray_with_icon(&self, app: &App, icon: Option<Image<'_>>) -> tauri::Result<()> {
         self.validate()?;
         if !self.tray {
             return Ok(());
@@ -115,9 +133,7 @@ impl RuntimeConfig {
         let main = app
             .get_webview_window(&self.label)
             .ok_or_else(|| io::Error::other("missing runtime window"))?;
-        let icon = app
-            .default_window_icon()
-            .ok_or_else(|| io::Error::other("missing tray icon"))?;
+        let icon = tray_icon(icon, app.default_window_icon())?;
         let open = self
             .open_text
             .clone()
@@ -129,7 +145,7 @@ impl RuntimeConfig {
         let label = self.label.clone();
         let click_label = label.clone();
         TrayIconBuilder::new()
-            .icon(icon.clone())
+            .icon(icon)
             .tooltip(&self.title)
             .menu(&menu)
             .show_menu_on_left_click(false)
@@ -163,6 +179,21 @@ impl RuntimeConfig {
         }
         Ok(())
     }
+}
+
+fn tray_icon<'a>(custom: Option<Image<'a>>, default: Option<&Image<'a>>) -> io::Result<Image<'a>> {
+    let icon = custom
+        .or_else(|| default.cloned())
+        .ok_or_else(|| io::Error::other("missing tray icon"))?;
+    // Tauri silently drops icons that cannot be converted to tray icons.
+    let pixels = u64::from(icon.width()) * u64::from(icon.height());
+    if pixels == 0 || pixels.checked_mul(4) != Some(icon.rgba().len() as u64) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid tray icon RGBA data",
+        ));
+    }
+    Ok(icon)
 }
 
 #[derive(Default)]
@@ -312,6 +343,32 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn tray_icon_prefers_client_and_falls_back_to_window() {
+        let window = Image::new(&[0, 0, 0, 255], 1, 1);
+        let custom = Image::new(&[255, 0, 0, 255], 1, 1);
+        let selected = tray_icon(Some(custom.clone()), Some(&window)).unwrap();
+        assert_eq!(selected.rgba(), custom.rgba());
+        assert!(tray_icon(Some(custom), None).is_ok());
+        assert_eq!(
+            tray_icon(None, Some(&window)).unwrap().rgba(),
+            window.rgba()
+        );
+        assert!(tray_icon(None, None).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_tray_pixels_even_with_a_default() {
+        let window = Image::new(&[0, 0, 0, 255], 1, 1);
+        for invalid in [
+            Image::new(&[], 0, 0),
+            Image::new(&[0; 3], 1, 1),
+            Image::new(&[], u32::MAX, u32::MAX),
+        ] {
+            assert!(tray_icon(Some(invalid), Some(&window)).is_err());
+        }
+    }
+
     #[test]
     fn trayless_apps_stay_visible() {
         let mut config = RuntimeConfig::default();
