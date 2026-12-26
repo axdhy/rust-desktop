@@ -107,16 +107,16 @@ impl FileLogger {
                 "log size below 128 bytes",
             ));
         }
-        fs::create_dir_all(dir.as_ref())?;
-        let path = dir.as_ref().join("app.log");
-        let size = active_size(&path)?;
-        let mut archives = Archives::load(dir.as_ref())?;
-        archives.prune(&path, limit.saturating_sub(size))?;
+        let dir = std::path::absolute(dir)?;
+        fs::create_dir_all(&dir)?;
+        let path = dir.join("app.log");
+        let mut size = active_size(&path)?;
+        let mut archives = Archives::load(&dir)?;
         if size > limit {
             // Keep the newest bytes without splitting a UTF-8 character.
             let mut src = fs::File::open(&path)?;
             src.seek(SeekFrom::Start(size - limit))?;
-            let mut tail = tempfile::NamedTempFile::new_in(dir.as_ref())?;
+            let mut tail = tempfile::NamedTempFile::new_in(&dir)?;
             let mut byte = [0];
             while src.read(&mut byte)? != 0 {
                 if byte[0] & 0xc0 != 0x80 {
@@ -126,8 +126,9 @@ impl FileLogger {
             }
             io::copy(&mut src, &mut tail)?;
             drop(src);
-            tail.persist(&path)?;
+            size = tail.persist(&path)?.metadata()?.len();
         }
+        archives.prune(&path, limit.saturating_sub(size))?;
         Ok(Self {
             path,
             level,
@@ -278,5 +279,69 @@ mod tests {
         assert_eq!(fs::read_to_string(logger.path).unwrap(), "中".repeat(42));
         assert!(!path.join("app.log.10").exists());
         assert!(FileLogger::new(path, LevelFilter::Info, 127).is_err());
+    }
+
+    #[test]
+    fn relative_directory_survives_cwd_change() {
+        // Isolate the process-wide working directory from parallel tests.
+        const CHILD: &str = "DESKTOP_CORE_LOGGER_CWD_CHILD";
+        if let Some(root) = std::env::var_os(CHILD) {
+            let root = PathBuf::from(root);
+            assert_eq!(std::env::current_dir().unwrap(), root);
+            let logger = FileLogger::new("logs", LevelFilter::Info, 128).unwrap();
+            std::env::set_current_dir(root.join("other")).unwrap();
+            logger.write(Level::Info, "test", "new").unwrap();
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for dir in ["logs", "other/logs"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+            fs::write(root.join(dir).join("app.log.1"), [1; 128]).unwrap();
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "logger::tests::relative_directory_survives_cwd_change",
+            ])
+            .current_dir(root)
+            .env(CHILD, root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(!root.join("logs/app.log.1").exists());
+        assert!(fs::read_to_string(root.join("logs/app.log"))
+            .unwrap()
+            .ends_with("new\n"));
+        assert_eq!(
+            fs::read(root.join("other/logs/app.log.1")).unwrap(),
+            [1; 128]
+        );
+        assert!(!root.join("other/logs/app.log").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_replacement_preserves_history() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let active = tmp.path().join("app.log");
+        let archive = tmp.path().join("app.log.1");
+        fs::write(&active, [2; 256]).unwrap();
+        fs::write(&archive, [1; 64]).unwrap();
+        // Allow reading the tail but deny replacement until the handle closes.
+        let guard = OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&active)
+            .unwrap();
+        assert!(FileLogger::new(tmp.path(), LevelFilter::Info, 128).is_err());
+        assert_eq!(fs::read(&active).unwrap(), [2; 256]);
+        assert_eq!(fs::read(&archive).unwrap(), [1; 64]);
+        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 2);
+        drop(guard);
+        FileLogger::new(tmp.path(), LevelFilter::Info, 128).unwrap();
+        assert_eq!(fs::read(active).unwrap(), [2; 128]);
+        assert!(!archive.exists());
     }
 }
