@@ -20,11 +20,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Test client synchronization
@@ -44,7 +44,7 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo +stable doc --locked --workspace --all-features --no-deps
       - name: Save API documentation
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rust-desktop-docs
           path: target/doc/
