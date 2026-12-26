@@ -11,6 +11,25 @@
 
 更多窗口行为见[运行时说明](../crates/desktop-runtime/README.md)。
 
+## 自定义托盘图标
+
+从 1.1.0 起，客户端可以单独指定任务栏时钟旁的托盘图标。应用程序和窗口图标仍由客户端的 Tauri 配置管理。
+
+开启 `tray` 后，在 Tauri 的 `setup` 中创建主窗口，再选择以下一种方式安装托盘。已有客户端可以保留原来的调用：
+
+```rust
+config.install_tray(app)?;
+```
+
+如需独立图标，在客户端 Cargo.toml 所在目录下放置 `icons/tray.png`（RGBA 格式的小尺寸 PNG），将上面的调用替换为：
+
+```rust
+let icon = tauri::include_image!("icons/tray.png");
+config.install_tray_with_icon(app, Some(icon))?;
+```
+
+图标在编译时嵌入客户端，修改后需要重新编译。传入 `None` 时沿用默认窗口图标。开启托盘却没有任何图标，或传入的像素数据与尺寸不匹配时，安装会返回错误。关闭托盘时无需提供图标。
+
 ## 数据与版本
 
 使用 `AppPaths::new(base, id)?` 计算应用路径，调用 `prepare()?` 准备目录。保持应用标识稳定，避免升级后找不到原有配置。可通过 `config()`、`logs()`、`cache()` 和 `data()` 取得各自的路径。

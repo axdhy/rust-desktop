@@ -11,7 +11,7 @@
 
 ## 快速体验
 
-在安装了 Rust stable 和 MSVC 构建工具的 Windows 上，打开仓库根目录运行以下命令。示例会验证托盘配置，不会启动窗口或修改开机启动项。
+在安装了 Rust stable 和 MSVC 构建工具的 Windows 上，打开仓库根目录运行以下命令。系统托盘是任务栏时钟旁显示应用图标的区域。示例只检查「点击 × 后隐藏到托盘」的设置是否有效，不会打开窗口或创建托盘图标。
 
 ```powershell
 cargo run --locked --example desktop_config
@@ -68,6 +68,8 @@ let builder = desktop.builder()?;
 ```
 
 在 Tauri setup 内通过 `desktop.config()` 使用 window 和 install_tray。也可保留应用自己的 Tauri 窗口配置。注册应用命令、导航限制和退出清理仍由客户端负责。
+
+默认使用客户端的窗口图标作为托盘图标。需要单独的托盘图标时，见[自定义托盘图标](docs/api.md#自定义托盘图标)。
 
 | 公开入口 | 用途 |
 | --- | --- |
