@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/desktop-*"]
+
+[workspace.package]
+version = "1.0.0"
+
+[package]
+license = "MIT"
+repository = "https://github.com/axdhy/rust-desktop"
+name = "rust-desktop"
+version.workspace = true
+edition = "2021"
+publish = false
+
+[dependencies]
+desktop-core = { path = "crates/desktop-core" }
+desktop-runtime = { path = "crates/desktop-runtime", features = ["autostart"] }
+tauri = "2"
+serde_json = "1"
+
+[build-dependencies]
+desktop-updater = { path = "crates/desktop-updater" }
