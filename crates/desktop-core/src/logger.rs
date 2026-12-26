@@ -94,6 +94,20 @@ pub struct FileLogger {
 }
 
 impl FileLogger {
+    /// Use logs/ beside the running executable with a 100 MB total budget.
+    pub fn for_exe(level: LevelFilter) -> io::Result<Self> {
+        Self::for_exe_with_limit(level, DEFAULT_TOTAL_BYTES)
+    }
+
+    /// Resolve the executable directory on each launch. It must be writable.
+    pub fn for_exe_with_limit(level: LevelFilter, limit: u64) -> io::Result<Self> {
+        let exe = std::env::current_exe()?;
+        let dir = exe
+            .parent()
+            .ok_or_else(|| io::Error::other("missing executable directory"))?;
+        Self::new(dir.join("logs"), level, limit)
+    }
+
     /// Keep up to 100 MB across current and archived logs.
     pub fn with_default_limit(dir: impl AsRef<Path>, level: LevelFilter) -> io::Result<Self> {
         Self::new(dir, level, DEFAULT_TOTAL_BYTES)
@@ -343,5 +357,40 @@ mod tests {
         FileLogger::new(tmp.path(), LevelFilter::Info, 128).unwrap();
         assert_eq!(fs::read(active).unwrap(), [2; 128]);
         assert!(!archive.exists());
+    }
+
+    #[test]
+    fn logs_follow_relocated_executable() {
+        const CHILD: &str = "DESKTOP_CORE_RELOCATED_TEST_EXE";
+        if let Some(expected) = std::env::var_os(CHILD) {
+            assert_eq!(std::env::current_exe().unwrap(), PathBuf::from(expected));
+            let logger = FileLogger::for_exe(LevelFilter::Info).unwrap();
+            assert_eq!(logger.limit, 100_000_000);
+            logger.write(Level::Info, "test", "started").unwrap();
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let original = tmp.path().join("original");
+        let moved = tmp.path().join("moved");
+        let name = format!("client{}", std::env::consts::EXE_SUFFIX);
+        fs::create_dir(&original).unwrap();
+        fs::copy(std::env::current_exe().unwrap(), original.join(&name)).unwrap();
+        let launch = |dir: &Path| {
+            let exe = dir.join(&name);
+            let status = std::process::Command::new(&exe)
+                .args(["--exact", "logger::tests::logs_follow_relocated_executable"])
+                .current_dir(tmp.path())
+                .env(CHILD, &exe)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        };
+        launch(&original);
+        fs::rename(&original, &moved).unwrap();
+        launch(&moved);
+        let log = fs::read_to_string(moved.join("logs/app.log")).unwrap();
+        assert_eq!(log.matches("started").count(), 2);
+        assert!(!original.exists());
+        assert!(!tmp.path().join("logs").exists());
     }
 }

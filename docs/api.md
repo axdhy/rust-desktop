@@ -87,16 +87,18 @@ let builder = desktop.builder()?.plugin(rust_desktop::remember_windows(vec![
 
 ## 日志轮转
 
-准备好 `paths` 后，在应用启动时创建一次记录器。同一目录只供一个记录器独占使用，运行期间请勿改动归档。
+应用启动时调用 `for_exe`，默认写入 EXE 所在目录下的 `logs/app.log`。退出应用后连同 `logs/` 一起移动整个目录，再次启动会继续写入搬迁后的日志。同一目录只供一个记录器独占使用，运行期间请勿改动归档。
 
 ```rust
 use rust_desktop::logger::{FileLogger, LevelFilter};
 
-let logger = FileLogger::with_default_limit(paths.logs(), LevelFilter::Info)?;
+let logger = FileLogger::for_exe(LevelFilter::Info)?;
 logger.install()?;
 ```
 
-默认总容量为 100 MB（100,000,000 字节）。自定义时将创建语句换为 `FileLogger::new(paths.logs(), LevelFilter::Info, 50_000_000)?`。从 1.2.0 起，第三个参数表示总字节数，最低 128。旧调用仍可编译，原来传入的单文件大小会直接成为总预算。
+默认总容量为 100 MB（100,000,000 字节）。仅调整容量可用 `FileLogger::for_exe_with_limit(LevelFilter::Info, 50_000_000)?`。
+
+若安装目录不可写，建议显式使用可写的数据目录，例如 `FileLogger::with_default_limit(paths.logs(), LevelFilter::Info)?`。同时指定目录和容量可用 `FileLogger::new(paths.logs(), LevelFilter::Info, 50_000_000)?`。显式目录保持原位置，切换目录不会自动迁移旧日志。从 1.2.0 起，第三个参数表示总字节数，最低 128。旧调用仍可编译，原来传入的单文件大小会直接成为总预算。
 
 库自动分卷，归档份数不限。当前文件 `app.log` 和所有 `app.log.N`（N 为无前导零的正整数，编号越小越旧）共用预算。请保留这些名称供日志使用。启动和写入时按需从最旧归档开始整份删除，包括旧版 `app.log.1`。缩小预算后若当前文件单独超限，启动时保留能放下的最新 UTF-8 内容，首行可能不完整。单条新记录超过总预算时截断并添加省略号。
 

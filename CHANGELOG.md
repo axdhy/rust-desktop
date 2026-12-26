@@ -2,6 +2,7 @@
 
 ## 1.2.0
 
+- 新增 `FileLogger::for_exe` 和 `for_exe_with_limit`，启动时定位 EXE 同级的 `logs/`。显式指定目录的调用不受路径变化影响。
 - 新增 `FileLogger::with_default_limit`，默认总容量为 100 MB。原 `FileLogger::new` 的第三个参数改为当前日志与全部归档的合计字节上限，旧调用可能保留更少历史。启动时即按预算清理，旧版 `app.log.1` 也计入。
 
 ## 1.1.1
