@@ -211,7 +211,11 @@ def main():
         changes = plan(client, snapshot("HEAD"), baseline, allow_major=args.allow_major or args.action == "status")
         if args.action == "status":
             return int(bool(changes))
+        first_sync = not (client / "desktop-version.json").exists()
         apply(client, changes)
+        if first_sync:
+            checklist = ROOT / "crates/desktop-runtime/options.md"
+            print(checklist.read_text(encoding="utf8"))
     return 0
 
 

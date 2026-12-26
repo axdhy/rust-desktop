@@ -4,6 +4,8 @@
 
 ## 接入方式
 
+先填写[公共库可配置功能清单](options.md)并请用户选择需要的功能。
+
 1. 在客户端 Cargo.toml 中添加 `rust-desktop = { path = "vendor/rust-desktop" }`。用根目录 desktop.py 同步独立快照，确保版本继承已转换为具体版本。
 2. 用 rust_desktop::DesktopConfig::default() 创建配置，或通过 serde_json 读取客户端自己的 JSON。启动时调用 validate()。
 3. 用 rust_desktop::Desktop::new(config.clone()).builder()? 开始构建应用，继续注册应用自己的插件、命令、setup 和退出清理。

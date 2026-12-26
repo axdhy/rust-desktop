@@ -4,6 +4,8 @@
 
 ## 首次接入
 
+先按[公共库可配置功能清单](../desktop-runtime/options.md)核对客户端现状并请用户选择。首次同步成功后也会打印清单模板，命令不会等待输入或自动更改功能开关。
+
 以下示例适用于 Windows PowerShell 和 Tauri 2。先安装 Rust、Git、项目所需构建工具。首次获取快照或启用本机同步还需 Python 3.11 以上，确保 py -3 指向可用版本。客户端目录指同时包含 Cargo.toml 和 tauri.conf.json 的目录，例如 src-tauri。
 
 1. 在客户端 Cargo.toml 的 [package] 中显式填写三段式 version，确保与 tauri.conf.json 的 version 一致，并设置 productName。在 [dependencies] 添加以下依赖。
