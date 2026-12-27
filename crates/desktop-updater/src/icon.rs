@@ -127,16 +127,17 @@ mod tests {
         for (entry, n) in output.entries().iter().zip(sizes) {
             let image = entry.decode().unwrap();
             assert_eq!((image.width(), image.height()), (n, n));
-            let data = image.rgba_data();
-            let len = data.len();
-            assert_eq!(data[len - 1], 0);
-            assert!(data[..len - 4].chunks_exact(4).all(|p| p[3] == 127));
-            assert_eq!(&data[..4], &[10, 20, 30, 127]);
+            let (pixels, remainder) = image.rgba_data().as_chunks::<4>();
+            assert!(remainder.is_empty());
+            let len = pixels.len();
+            assert_eq!(pixels[len - 1][3], 0);
+            assert!(pixels[..len - 1].iter().all(|p| p[3] == 127));
+            assert_eq!(pixels[0], [10, 20, 30, 127]);
             let red = [228, 34, 48, 127];
-            assert_eq!(&data[len - 8..len - 4], &red);
-            let right = len - 4 * (n as usize + 1);
-            assert_eq!(&data[right..right + 4], &red);
-            assert!(data.chunks_exact(4).any(|p| p[1] > 160 && p[2] > 160));
+            assert_eq!(pixels[len - 2], red);
+            let right = len - n as usize - 1;
+            assert_eq!(pixels[right], red);
+            assert!(pixels.iter().any(|p| p[1] > 160 && p[2] > 160));
         }
     }
 }
