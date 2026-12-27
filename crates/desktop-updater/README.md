@@ -73,3 +73,30 @@ try {
 ## 异常处理
 
 找不到客户端文件时核对快照位置和清单。版本冲突或本地修改时先比对差异，保留未提交工作。已有 REVISION 必须能在源码仓库中解析，找不到对应提交时同步停止，不猜测基线。只有未记录旧版本来源的首次迁移才使用 --base 指定已核实的旧提交。禁止手动伪造 REVISION。需要暂时保持原版时使用已提交且干净的冻结快照。
+
+## Windows Debug 图标
+
+先完成首次同步。已有客户端只升级快照会保持原行为。要启用右下角红底白 D，在客户端 Cargo.toml 的 `[build-dependencies]` 中保留 tauri-build 并添加以下依赖。
+
+```toml
+desktop-updater = { path = "vendor/rust-desktop/crates/desktop-updater" }
+```
+
+在客户端 build.rs 中将原来的 `tauri_build::build()` 替换为以下调用。路径填客户端原先用于 Windows EXE 的 ICO。已有自定义 Attributes 时保留其他设置，只更新 window_icon_path。
+
+```rust
+fn main() {
+    let icon = desktop_updater::WindowsIcon::default()
+        .prepare("icons/icon.ico")
+        .expect("prepare Windows icon");
+    let windows = tauri_build::WindowsAttributes::new().window_icon_path(icon);
+    tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
+        .expect("build Tauri resources");
+}
+```
+
+隐藏时将 `WindowsIcon::default()` 换成 `WindowsIcon { debug_corner: false }` 并重新构建。只有目标为 Windows 且 Cargo PROFILE 为 debug 时才会在 OUT_DIR 写入多尺寸 ICO。Release 直接使用原路径。请勿提交构建产物。
+
+本仓库验证的 Tauri 2.13.1 从 EXE 资源加载默认窗口图标。使用默认窗口、任务栏图标和 `install_tray` 即可共用包角。旧版若仍从源文件加载窗口图标，请同步升级 tauri 和 tauri-macros、tauri-codegen。显式设置的窗口或托盘图标优先，需统一显示时移除覆盖，包括旧的调试图标代码。每次 prepare 在 Debug 下使用同一个输出路径，请为主图标调用一次。
+
+验证时分别运行默认 Debug、关闭包角的 Debug 和 Release，检查 EXE、窗口、任务栏及已启用的托盘。仅第一组应在右下角显示红底白 D。
