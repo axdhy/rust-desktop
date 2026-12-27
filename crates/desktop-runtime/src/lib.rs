@@ -4,6 +4,9 @@ pub const RUNTIME_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(feature = "autostart")]
 pub mod autostart;
 
+#[cfg(all(windows, desktop_debug))]
+mod cdp;
+
 mod geometry;
 pub use geometry::remember_windows;
 use serde::Deserialize;
@@ -97,10 +100,44 @@ impl RuntimeConfig {
 
     /// Apps may add navigation handlers, initialization scripts and native commands.
     pub fn window<'a>(&self, app: &'a App, url: WebviewUrl) -> WebviewWindowBuilder<'a, Wry, App> {
-        WebviewWindowBuilder::new(app, &self.label, url)
+        let builder = WebviewWindowBuilder::new(app, &self.label, url)
             .title(&self.title)
             .inner_size(self.size[0] as f64, self.size[1] as f64)
-            .visible(!self.hidden(std::env::args()))
+            .visible(!self.hidden(std::env::args()));
+        #[cfg(all(windows, desktop_debug))]
+        if let Some(args) = cdp::arguments() {
+            return builder.additional_browser_args(args);
+        }
+        builder
+    }
+
+    /// Select the process-wide preferred port before creating any WebView.
+    /// Returns false outside Windows Debug or after selection.
+    pub fn cdp_port(port: std::num::NonZeroU16) -> bool {
+        #[cfg(all(windows, desktop_debug))]
+        {
+            cdp::configure(port)
+        }
+        #[cfg(not(all(windows, desktop_debug)))]
+        {
+            let _ = port;
+            false
+        }
+    }
+
+    /// Prepare auto-created Tauri windows before passing the context to run.
+    pub fn prepare_context(context: &mut tauri::Context<Wry>) {
+        #[cfg(all(windows, desktop_debug))]
+        for window in &mut context.config_mut().app.windows {
+            if window.create
+                && window.additional_browser_args.is_none()
+                && window.proxy_url.is_none()
+            {
+                window.additional_browser_args = cdp::arguments().map(str::to_owned);
+            }
+        }
+        #[cfg(not(all(windows, desktop_debug)))]
+        let _ = context;
     }
 
     pub fn compact_size(&self) -> LogicalSize<f64> {
