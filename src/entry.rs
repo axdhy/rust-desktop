@@ -22,7 +22,8 @@ macro_rules! desktop_main {
     };
     (single_instance = $single:expr, remember_size = $remember:expr, |$app:ident| $body:expr) => {
         $crate::desktop_main!(@entry {
-            let context = tauri::generate_context!();
+            let mut context = tauri::generate_context!();
+            $crate::DesktopConfig::prepare_context(&mut context);
             let $app = $crate::Desktop::new($crate::DesktopConfig {
                 title: context.package_info().name.clone(),
                 single_instance: $single,

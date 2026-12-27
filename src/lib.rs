@@ -1,5 +1,8 @@
 //! Public API for desktop clients. All native functionality ships together.
 //! Registration does not enable startup, start downloads or install updates.
+#[cfg(all(windows, desktop_debug))]
+pub mod cdp;
+
 pub use desktop_core::{config, logger, AppPaths};
 pub use desktop_runtime::{
     autostart, remember_windows, show, visible_position, CompactWindow,
