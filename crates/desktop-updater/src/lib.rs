@@ -65,3 +65,6 @@ pub fn check(version: &str) {
         "run the project release script to sync rust-desktop before invoking Cargo"
     );
 }
+
+mod icon;
+pub use icon::WindowsIcon;
