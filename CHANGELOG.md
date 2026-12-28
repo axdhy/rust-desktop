@@ -1,12 +1,16 @@
 # 更新记录
 
+## 1.5.0
+
+- Windows Debug 新增可选的 [CDP 安全退出](docs/debug.md#debug-安全退出)。仅在客户端同步明确允许时请求正常退出。旧客户端无需修改，Release 不包含此命令。
+
 ## 1.4.0
 
 - 新增 [Windows Debug 图标](crates/desktop-updater/README.md#windows-debug-图标)。客户端接入构建脚本后默认在右下角显示红底白 D，可配置隐藏。Release 和未接入的客户端保持原样。
 
 ## 1.3.0
 
-- Windows Debug 的公共窗口构造方法和 `desktop_main!(|app| …)` 自动窗口默认请求本机 WebView2 调试端口。支持启动时指定端口、冲突顺延和进程内固定脚本。仅在可信环境使用，详见 [Debug 自动化](README.md#windows-debug-自动化)。
+- Windows Debug 的公共窗口构造方法和 `desktop_main!(|app| …)` 自动窗口默认请求本机 WebView2 调试端口。支持启动时指定端口、冲突顺延和进程内固定脚本。仅在可信环境使用，详见 [Debug 自动化](docs/debug.md)。
 - 保留原有 `DesktopConfig` 字段和配置格式。自定义启动函数使用 Tauri 自动窗口时需显式调用 `DesktopConfig::prepare_context`。Release 不编译 CDP 模块。
 
 ## 1.2.0
