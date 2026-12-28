@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 单实例运行 | 库默认开启 | 限制单实例或允许多开 |
 | 窗口管理 | 默认尺寸 1100 × 740，默认不记忆 | 初始和最小尺寸、各窗口尺寸与最大化状态记忆、多显示器定位 |
-| WebView2 调试 | Windows Debug 公共窗口和闭包入口自动窗口默认开启，Release 排除 | 默认 9222，启动前用 RUST_DESKTOP_CDP_PORT 或 DesktopConfig::cdp_port 指定，冲突最多顺延 100 个端口。可接入固定自测脚本 |
+| WebView2 调试 | Windows Debug 公共窗口和闭包入口自动窗口默认开启，Release 排除 | 默认 9222，启动前用 RUST_DESKTOP_CDP_PORT 或 DesktopConfig::cdp_port 指定，冲突最多顺延 100 个端口。可接入固定自测脚本；[安全退出](../../docs/debug.md#debug-安全退出)默认关闭，需注册 request_debug_exit 并提供同步检查 |
 | Windows Debug 图标 | 接入构建脚本后默认开启，Release 保留原图 | [右下角红底白 D](../desktop-updater/README.md#windows-debug-图标)，设置 debug_corner 为 false 隐藏 |
 | 系统托盘 | 库默认关闭 | 关闭到托盘、隐藏启动、托盘图标和菜单文案 |
 | 开机自启动 | 按需接入 | 允许用户自行开启或关闭 |
