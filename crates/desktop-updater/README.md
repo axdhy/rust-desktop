@@ -100,3 +100,17 @@ fn main() {
 本仓库验证的 Tauri 2.13.1 从 EXE 资源加载默认窗口图标。使用默认窗口、任务栏图标和 `install_tray` 即可共用包角。旧版若仍从源文件加载窗口图标，请同步升级 tauri 和 tauri-macros、tauri-codegen。显式设置的窗口或托盘图标优先，需统一显示时移除覆盖，包括旧的调试图标代码。每次 prepare 在 Debug 下使用同一个输出路径，请为主图标调用一次。
 
 验证时分别运行默认 Debug、关闭包角的 Debug 和 Release，检查 EXE、窗口、任务栏及已启用的托盘。仅第一组应在右下角显示红底白 D。
+
+## 运行依赖
+
+在项目中维护 JSON 清单，使用 Python 3.12 执行以下命令。默认只部署 default 组。重复传入 --group 可合并多个组，每次部署会替换整个专用目录，请将账号、配置和缓存放在目录之外。
+
+~~~sh
+python runtime_deps.py manifest.json target/runtime --cache cache/sha256
+~~~
+
+~~~json
+{"schema":1,"packages":[{"name":"example","version":"1.0","url":"https://example.org/archive.zip","mirrors":[],"sha256":"替换为固定内容的64位小写十六进制摘要","format":"zip","target":"bin","files":{"dist/example":"example"},"group":"default"}]}
+~~~
+
+zip 省略 files 时解压全部文件。file 直接保存到 target 指定的相对文件名。清单顶层 overlays 可将已部署的相对文件名映射到替换用的 UTF-8 文本。仅使用可信清单和本地目录。--offline 禁止联网，--check 仅按本地回执检查完整性，失败后重新执行部署命令修复。下载依次尝试主地址和镜像，校验后缓存。暂存校验通过后才替换，替换失败恢复原目录。异常中断留下 .previous 时先人工核对并恢复旧目录。

@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-core"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "log",
  "serde",
@@ -684,7 +684,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-runtime"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "desktop-core",
  "serde",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "desktop-updater"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "ico",
  "toml",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "rust-desktop"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "desktop-core",
  "desktop-runtime",

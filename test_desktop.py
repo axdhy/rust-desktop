@@ -93,3 +93,81 @@ class Migration(unittest.TestCase):
             desktop.apply(self.root, self.plan())
         self.assertEqual(self.plan(), {})
         self.assertTrue((self.crate / "src/lib.rs").is_file())
+
+
+class RuntimeDependencies(unittest.TestCase):
+    def setUp(self):
+        import runpy
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        self.out = self.root / "runtime"
+        self.api = runpy.run_path(str(Path(__file__).parent / "crates/desktop-updater/runtime_deps.py"))
+        self.item = dict(name="a", version="1.0", url="https://example.org/a",
+                         format="file", target="bin/a", sha256=self.seed(b"first"))
+
+    def seed(self, content):
+        import hashlib
+        sha = hashlib.sha256(content).hexdigest()
+        (self.cache / sha).write_bytes(content)
+        return sha
+
+    def deploy(self, *items, **options):
+        return self.api["prepare"](dict(schema=1, packages=list(items)), self.out,
+                                   self.cache, offline=True, **options)
+
+    def test_groups_check_and_repair(self):
+        extra = dict(self.item, name="b", target="b", group="extra", sha256=self.seed(b"second"))
+        self.deploy(self.item, extra)
+        self.assertFalse((self.out / "b").exists())
+        (self.out / "bin/a").write_bytes(b"bad")
+        with self.assertRaises(RuntimeError):
+            self.deploy(self.item, check=True)
+        self.deploy(self.item)
+        self.deploy(self.item, check=True)
+        self.deploy(extra, groups=["extra"])
+        self.assertEqual((self.out / "b").read_bytes(), b"second")
+
+    def test_archive_and_unsafe_paths(self):
+        import io
+        import zipfile
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            z.writestr("a", "ok")
+            z.writestr("../escape", "bad")
+        item = dict(self.item, format="zip", target="z", sha256=self.seed(data.getvalue()))
+        with self.assertRaises(ValueError):
+            self.deploy(item)
+        self.deploy(dict(item, files={"a": "b"}))
+        self.assertEqual((self.out / "z/b").read_bytes(), b"ok")
+
+    def test_swap_failure_and_bad_cache(self):
+        self.deploy(self.item)
+        new = dict(self.item, version="2", sha256=self.seed(b"next"))
+        rename = Path.rename
+
+        def fail_stage(path, dest):
+            if path.name == "stage":
+                raise PermissionError()
+            return rename(path, dest)
+
+        with patch.object(Path, "rename", fail_stage), self.assertRaises(PermissionError):
+            self.deploy(new)
+        (self.cache / new["sha256"]).write_bytes(b"bad")
+        with self.assertRaises(RuntimeError):
+            self.deploy(new)
+        self.deploy(self.item, check=True)
+
+    def test_mirror(self):
+        import io
+        from unittest.mock import Mock
+        response = io.BytesIO(b"first")
+        response.geturl = lambda: "https://example.org/b"
+        opener = Mock(side_effect=[OSError(), response])
+        fetch = self.api["fetch"]
+        with patch.dict(fetch.__globals__, urlopen=opener):
+            blob = fetch(dict(self.item, mirrors=[response.geturl()]), self.root / "other")
+        self.assertEqual(blob.read_bytes(), b"first")
+        self.assertEqual(opener.call_count, 2)
