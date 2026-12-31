@@ -9,7 +9,7 @@ import re
 import shutil
 import tempfile
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.request import HTTPRedirectHandler, build_opener
 from zipfile import ZipFile
 
 RECEIPT = ".runtime-files.json"
@@ -65,6 +65,14 @@ def select(manifest, groups=()):
     return result
 
 
+class HTTPSRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urlsplit(newurl)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
+            raise ValueError("insecure redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def fetch(item, cache, offline=False):
     expected = item["sha256"]
     path = cache / expected
@@ -74,11 +82,12 @@ def fetch(item, cache, offline=False):
     if offline:
         raise RuntimeError(f"{label}: missing or invalid offline cache")
     cache.mkdir(parents=True, exist_ok=True)
+    opener = build_opener(HTTPSRedirectHandler())
     for url in [item["url"], *item.get("mirrors", [])]:
         try:
             with tempfile.TemporaryDirectory(dir=cache) as temp:
                 tmp = Path(temp) / "download"
-                with urlopen(url, timeout=90) as stream, tmp.open("wb") as out:
+                with opener.open(url, timeout=90) as stream, tmp.open("wb") as out:
                     if urlsplit(stream.geturl()).scheme != "https":
                         raise ValueError("insecure redirect")
                     while block := stream.read(1024 * 1024):
@@ -95,10 +104,15 @@ def fetch(item, cache, offline=False):
     raise RuntimeError(f"{label}: download failed ({reason})") from reason
 
 
+def manifest_digest(packages, overlays):
+    data = json.dumps([packages, overlays], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf8")).hexdigest()
+
+
 def verify(root, packages, overlays):
     try:
         index = json.loads((root / RECEIPT).read_text(encoding="utf8"))
-        if index["packages"] != packages or index.get("overlays", {}) != overlays or not index["files"]:
+        if index["manifest_sha256"] != manifest_digest(packages, overlays) or not index["files"]:
             return False
         actual = {p.relative_to(root).as_posix() for p in root.rglob("*")
                   if p.is_file() and p != root / RECEIPT}
@@ -150,7 +164,8 @@ def extract(packages, root, cache, offline, overlays):
             raise ValueError(f"expected existing text file: {name}")
         dest.write_text(content, encoding="utf8", newline="\n")
         outputs[name] = digest(dest)
-    (root / RECEIPT).write_text(json.dumps(dict(packages=packages, files=outputs, overlays=overlays)), encoding="utf8")
+    receipt = dict(manifest_sha256=manifest_digest(packages, overlays), files=outputs)
+    (root / RECEIPT).write_text(json.dumps(receipt), encoding="utf8")
 
 
 @contextmanager

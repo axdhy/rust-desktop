@@ -160,14 +160,42 @@ class RuntimeDependencies(unittest.TestCase):
             self.deploy(new)
         self.deploy(self.item, check=True)
 
+    def test_receipt_stores_only_digests(self):
+        item = dict(self.item, url=self.item["url"] + "?token=synthetic")
+        manifest = dict(schema=1, packages=[item], overlays={"bin/a": "sample text"})
+        prepare = self.api["prepare"]
+        prepare(manifest, self.out, self.cache, offline=True)
+        receipt = self.out / self.api["RECEIPT"]
+        raw = receipt.read_text(encoding="utf8")
+        self.assertEqual(set(json.loads(raw)), {"manifest_sha256", "files"})
+        self.assertNotIn("synthetic", raw)
+        self.assertNotIn("sample text", raw)
+        prepare(manifest, self.out, self.cache, check=True)
+        manifest["overlays"]["bin/a"] = "changed"
+        with self.assertRaises(RuntimeError):
+            prepare(manifest, self.out, self.cache, check=True)
+
+    def test_redirect_checks_every_hop(self):
+        from urllib.request import Request
+        redirect = self.api["HTTPSRedirectHandler"]().redirect_request
+        first = Request(self.item["url"])
+        second = redirect(first, None, 302, "", {}, "https://example.org/b")
+        self.assertEqual(second.full_url, "https://example.org/b")
+        for url in ("http://example.org/c", "https://user@example.org/c"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                redirect(second, None, 302, "", {}, url)
+
     def test_mirror(self):
         import io
         from unittest.mock import Mock
         response = io.BytesIO(b"first")
         response.geturl = lambda: "https://example.org/b"
-        opener = Mock(side_effect=[OSError(), response])
+        opener = Mock()
+        opener.open.side_effect = [OSError(), response]
         fetch = self.api["fetch"]
-        with patch.dict(fetch.__globals__, urlopen=opener):
+        builder = Mock(return_value=opener)
+        with patch.dict(fetch.__globals__, build_opener=builder):
             blob = fetch(dict(self.item, mirrors=[response.geturl()]), self.root / "other")
+        self.assertIsInstance(builder.call_args.args[0], self.api["HTTPSRedirectHandler"])
         self.assertEqual(blob.read_bytes(), b"first")
-        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(opener.open.call_count, 2)
