@@ -1,5 +1,9 @@
 # 更新记录
 
+## 1.6.0
+
+- 新增可选的[运行依赖部署](crates/desktop-updater/README.md#运行依赖)，支持独立清单、离线校验和修复。
+
 ## 1.5.0
 
 - Windows Debug 新增可选的 [CDP 安全退出](docs/debug.md#debug-安全退出)。仅在客户端同步明确允许时请求正常退出。旧客户端无需修改，Release 不包含此命令。

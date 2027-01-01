@@ -93,3 +93,109 @@ class Migration(unittest.TestCase):
             desktop.apply(self.root, self.plan())
         self.assertEqual(self.plan(), {})
         self.assertTrue((self.crate / "src/lib.rs").is_file())
+
+
+class RuntimeDependencies(unittest.TestCase):
+    def setUp(self):
+        import runpy
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.cache = self.root / "cache"
+        self.cache.mkdir()
+        self.out = self.root / "runtime"
+        self.api = runpy.run_path(str(Path(__file__).parent / "crates/desktop-updater/runtime_deps.py"))
+        self.item = dict(name="a", version="1.0", url="https://example.org/a",
+                         format="file", target="bin/a", sha256=self.seed(b"first"))
+
+    def seed(self, content):
+        import hashlib
+        sha = hashlib.sha256(content).hexdigest()
+        (self.cache / sha).write_bytes(content)
+        return sha
+
+    def deploy(self, *items, **options):
+        return self.api["prepare"](dict(schema=1, packages=list(items)), self.out,
+                                   self.cache, offline=True, **options)
+
+    def test_groups_check_and_repair(self):
+        extra = dict(self.item, name="b", target="b", group="extra", sha256=self.seed(b"second"))
+        self.deploy(self.item, extra)
+        self.assertFalse((self.out / "b").exists())
+        (self.out / "bin/a").write_bytes(b"bad")
+        with self.assertRaises(RuntimeError):
+            self.deploy(self.item, check=True)
+        self.deploy(self.item)
+        self.deploy(self.item, check=True)
+        self.deploy(extra, groups=["extra"])
+        self.assertEqual((self.out / "b").read_bytes(), b"second")
+
+    def test_archive_and_unsafe_paths(self):
+        import io
+        import zipfile
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            z.writestr("a", "ok")
+            z.writestr("../escape", "bad")
+        item = dict(self.item, format="zip", target="z", sha256=self.seed(data.getvalue()))
+        with self.assertRaises(ValueError):
+            self.deploy(item)
+        self.deploy(dict(item, files={"a": "b"}))
+        self.assertEqual((self.out / "z/b").read_bytes(), b"ok")
+
+    def test_swap_failure_and_bad_cache(self):
+        self.deploy(self.item)
+        new = dict(self.item, version="2", sha256=self.seed(b"next"))
+        rename = Path.rename
+
+        def fail_stage(path, dest):
+            if path.name == "stage":
+                raise PermissionError()
+            return rename(path, dest)
+
+        with patch.object(Path, "rename", fail_stage), self.assertRaises(PermissionError):
+            self.deploy(new)
+        (self.cache / new["sha256"]).write_bytes(b"bad")
+        with self.assertRaises(RuntimeError):
+            self.deploy(new)
+        self.deploy(self.item, check=True)
+
+    def test_receipt_stores_only_digests(self):
+        item = dict(self.item, url=self.item["url"] + "?token=synthetic")
+        manifest = dict(schema=1, packages=[item], overlays={"bin/a": "sample text"})
+        prepare = self.api["prepare"]
+        prepare(manifest, self.out, self.cache, offline=True)
+        receipt = self.out / self.api["RECEIPT"]
+        raw = receipt.read_text(encoding="utf8")
+        self.assertEqual(set(json.loads(raw)), {"manifest_sha256", "files"})
+        self.assertNotIn("synthetic", raw)
+        self.assertNotIn("sample text", raw)
+        prepare(manifest, self.out, self.cache, check=True)
+        manifest["overlays"]["bin/a"] = "changed"
+        with self.assertRaises(RuntimeError):
+            prepare(manifest, self.out, self.cache, check=True)
+
+    def test_redirect_checks_every_hop(self):
+        from urllib.request import Request
+        redirect = self.api["HTTPSRedirectHandler"]().redirect_request
+        first = Request(self.item["url"])
+        second = redirect(first, None, 302, "", {}, "https://example.org/b")
+        self.assertEqual(second.full_url, "https://example.org/b")
+        for url in ("http://example.org/c", "https://user@example.org/c"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                redirect(second, None, 302, "", {}, url)
+
+    def test_mirror(self):
+        import io
+        from unittest.mock import Mock
+        response = io.BytesIO(b"first")
+        response.geturl = lambda: "https://example.org/b"
+        opener = Mock()
+        opener.open.side_effect = [OSError(), response]
+        fetch = self.api["fetch"]
+        builder = Mock(return_value=opener)
+        with patch.dict(fetch.__globals__, build_opener=builder):
+            blob = fetch(dict(self.item, mirrors=[response.geturl()]), self.root / "other")
+        self.assertIsInstance(builder.call_args.args[0], self.api["HTTPSRedirectHandler"])
+        self.assertEqual(blob.read_bytes(), b"first")
+        self.assertEqual(opener.open.call_count, 2)
