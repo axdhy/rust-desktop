@@ -1,16 +1,18 @@
 version: 2
+
+multi-ecosystem-groups:
+  biweekly-dependencies:
+    schedule:
+      interval: cron
+      cronjob: "0 10 * * mon%2"
+      timezone: Asia/Shanghai
+
 updates:
   - package-ecosystem: cargo
     directory: /
-    schedule:
-      interval: weekly
-    groups:
-      compatible:
-        update-types: [minor, patch]
+    patterns: ['*']
+    multi-ecosystem-group: biweekly-dependencies
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-    groups:
-      actions:
-        patterns: ['*']
+    patterns: ['*']
+    multi-ecosystem-group: biweekly-dependencies
