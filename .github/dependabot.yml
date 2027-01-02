@@ -4,7 +4,7 @@ multi-ecosystem-groups:
   biweekly-dependencies:
     schedule:
       interval: cron
-      cronjob: "0 8 * * mon%2"
+      cronjob: "0 10 * * mon%2"
       timezone: Asia/Shanghai
 
 updates:
